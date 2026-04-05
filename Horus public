@@ -1,0 +1,387 @@
+--// Horus Hub 2.0IP | ULTIMATE MASTER FIX + UP LOOP SAFE ZONE
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+--// Servicios
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Terrain = workspace.Terrain
+local lp = Players.LocalPlayer
+
+--// ==========================================
+--// VARIABLES GLOBALES
+--// ==========================================
+getgenv().EspActive = false
+getgenv().InstaTPActive = false
+getgenv().FastAttackEnabled = false
+getgenv().FastAttackTommyEnabled = false -- Nueva variable para Tommy
+getgenv().AutoInstaKill = true 
+getgenv().SkyTrackerActive = false
+getgenv().AntiKickEnabled = true 
+getgenv().SpinEnabled = false 
+getgenv().SpinSpeed = 100
+getgenv().AutoAwakening = false 
+getgenv().tomultiply = 25       
+
+-- Variables para Fast Attack Tommy (Azúcar Hub Logic)
+getgenv().FastAttackRangeTommy = 1200
+
+-- Variables Up Loop (Nueva Safe Zone)
+local UpLoopEnabled = false
+
+local fastrange = 5000
+local SelectedPlayerTP = nil
+local v4Connection = nil
+
+--// ==========================================
+--// LÓGICA FAST ATTACK ORIGINAL (HORUS)
+--// ==========================================
+local u4 = nil
+local u5 = nil
+
+local function ScanFolder(folder)
+    for _, child in ipairs(folder:GetChildren()) do
+        if child:IsA('RemoteEvent') and child:GetAttribute('Id') then
+            u5 = child:GetAttribute('Id')
+            u4 = child
+        end
+    end
+    folder.ChildAdded:Connect(function(p)
+        if p:IsA('RemoteEvent') and p:GetAttribute('Id') then
+            u5 = p:GetAttribute('Id')
+            u4 = p
+        end
+    end)
+end
+
+task.spawn(function()
+    local folders = {"Util", "Common", "Remotes", "Assets", "FX"}
+    for _, name in ipairs(folders) do
+        local folder = ReplicatedStorage:WaitForChild(name, 10)
+        if folder then
+            ScanFolder(folder)
+        end
+    end
+end)
+
+local function DoFastAttack()
+    local _Character = lp.Character
+    if not _Character then return end
+    local v13 = _Character:FindFirstChild('HumanoidRootPart')
+    if not v13 then return end
+    local _Tool = _Character:FindFirstChildOfClass('Tool')
+    if not _Tool then return end
+    
+    local wType = _Tool:GetAttribute('WeaponType')
+    if wType ~= 'Melee' and wType ~= 'Sword' then return end
+
+    local u17 = {}
+    for _, folderName in ipairs({"Enemies", "Characters"}) do
+        local folder = workspace:FindFirstChild(folderName)
+        if folder then
+            for _, v22 in ipairs(folder:GetChildren()) do
+                local _HumanoidRootPart = v22:FindFirstChild('HumanoidRootPart')
+                local _Humanoid = v22:FindFirstChild('Humanoid')
+                if v22 ~= _Character and _HumanoidRootPart and _Humanoid and _Humanoid.Health > 0
+                and (_HumanoidRootPart.Position - v13.Position).Magnitude <= fastrange then
+                    for _, v28 in ipairs(v22:GetChildren()) do
+                        if v28:IsA('BasePart') and (_HumanoidRootPart.Position - v13.Position).Magnitude <= fastrange then
+                            u17[#u17 + 1] = {v22, v28}
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if #u17 > 0 then
+        pcall(function()
+            local Net = require(ReplicatedStorage.Modules.Net)
+            Net:RemoteEvent('RegisterHit', true)
+            ReplicatedStorage.Modules.Net['RE/RegisterAttack']:FireServer()
+            local _Head = u17[1][1]:FindFirstChild('Head')
+            if _Head then
+                ReplicatedStorage.Modules.Net['RE/RegisterHit']:FireServer(
+                    _Head, u17, {},
+                    tostring(lp.UserId):sub(2, 4) .. tostring(coroutine.running()):sub(11, 15)
+                )
+                if u4 then
+                    u4:FireServer(
+                        string.gsub('RE/RegisterHit', '.', function(p31)
+                            return string.char(bit32.bxor(string.byte(p31), math.floor(workspace:GetServerTimeNow() / 10 % 10) + 1))
+                        end),
+                        bit32.bxor(u5 + 909090, ReplicatedStorage.Modules.Net.seed:InvokeServer() * 2),
+                        _Head, u17
+                    )
+                end
+            end
+        end)
+    end
+end
+
+--// ==========================================
+--// LÓGICA FAST ATTACK TOMMY (AZÚCAR HUB)
+--// ==========================================
+local function AttackMultipleTargetsTommy(targets)
+    pcall(function()
+        if not targets or #targets == 0 then return end
+        local allTargets = {}
+        for _, targetChar in pairs(targets) do
+            local head = targetChar:FindFirstChild("Head")
+            if head then table.insert(allTargets, { targetChar, head }) end
+        end
+        local Net = ReplicatedStorage:WaitForChild("Modules"):WaitForChild("Net")
+        Net["RE/RegisterAttack"]:FireServer(0)
+        Net["RE/RegisterHit"]:FireServer(allTargets[1][2], allTargets)
+    end)
+end
+
+local function StartFastAttackTommy()
+    task.spawn(function()
+        while getgenv().FastAttackTommyEnabled do
+            task.wait(0.01)
+            local myHRP = lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
+            if not myHRP then continue end
+            local targetsInRange = {}
+
+            -- Buscar Jugadores
+            for _, player in pairs(game.Players:GetPlayers()) do
+                if player ~= lp and player.Character and player.Character:FindFirstChild("Humanoid") and player.Character.Humanoid.Health > 0 then
+                    if (player.Character.HumanoidRootPart.Position - myHRP.Position).Magnitude <= getgenv().FastAttackRangeTommy then
+                        table.insert(targetsInRange, player.Character)
+                    end
+                end
+            end
+
+            -- Buscar NPCs
+            local enemiesFolder = workspace:FindFirstChild("Enemies")
+            if enemiesFolder then
+                for _, npc in pairs(enemiesFolder:GetChildren()) do
+                    if npc:FindFirstChild("Humanoid") and npc.Humanoid.Health > 0 then
+                        if (npc.HumanoidRootPart.Position - myHRP.Position).Magnitude <= getgenv().FastAttackRangeTommy then
+                            table.insert(targetsInRange, npc)
+                        end
+                    end
+                end
+            end
+            
+            if #targetsInRange > 0 then AttackMultipleTargetsTommy(targetsInRange) end
+        end
+    end)
+end
+
+--// ==========================================
+--// LÓGICA DE HITBOX (HOOKFUNCTION)
+--// ==========================================
+local function ApplyHitboxHook()
+    local CombatUtil = require(game:GetService('ReplicatedStorage').Modules.CombatUtil)
+    local originalGetWeaponData = clonefunction(CombatUtil.GetWeaponData)
+
+    pcall(function()
+        setthreadidentity(8)
+        hookfunction(
+            CombatUtil.GetWeaponData,
+            newcclosure(function(self, name, ...)
+                local data = originalGetWeaponData(self, name, ...)
+                if type(data) ~= 'table' then return data end
+
+                local proxy = {}
+                return setmetatable(proxy, {
+                    __index = function(_, k)
+                        if k == 'HitboxMagnitude' then
+                            local base = tonumber(data.HitboxMagnitude) or 2
+                            return base * getgenv().tomultiply
+                        end
+                        return data[k]
+                    end,
+                    __newindex = function(_, k, v) data[k] = v end,
+                })
+            end)
+        )
+    end)
+end
+
+--// ==========================================
+--// INTERFAZ RAYFIELD
+--// ==========================================
+local Window = Rayfield:CreateWindow({
+   Name = "Horus Hub 2.0IP | ULTRA SPEED",
+   LoadingTitle = "by Horus",
+   ThemeCustomization = { AccentColor = Color3.fromRGB(255, 0, 0) }
+})
+
+-- --- PESTAÑA COMBATE ---
+local CombatTab = Window:CreateTab("Combate ⚔️", 4483362458)
+
+CombatTab:CreateToggle({ 
+    Name = "Fast Attack (New Fixed) ⚔️", 
+    CurrentValue = false, 
+    Callback = function(V) getgenv().FastAttackEnabled = V end 
+})
+
+-- INTEGRACIÓN FAST ATTACK TOMMY (Azúcar Hub)
+CombatTab:CreateToggle({ 
+    Name = "Fast Attack Tommy ⚡⚔️", 
+    CurrentValue = false, 
+    Callback = function(V) 
+        getgenv().FastAttackTommyEnabled = V 
+        if V then StartFastAttackTommy() end
+    end 
+})
+
+-- --- PESTAÑA HITBOX ---
+local HitboxTab = Window:CreateTab("Hitbox/Util 📏", 4483362458)
+HitboxTab:CreateSection("Configuración de Hitbox")
+HitboxTab:CreateSlider({
+    Name = "Multiplicador de Hitbox",
+    Range = {1, 500},
+    Increment = 5,
+    CurrentValue = 25,
+    Callback = function(V) getgenv().tomultiply = V end
+})
+HitboxTab:CreateButton({
+    Name = "ACTIVAR HITBOX (Hook)",
+    Callback = function() 
+        ApplyHitboxHook()
+        Rayfield:Notify({Title = "Hitbox", Content = "Lógica de Hitbox Inyectada", Duration = 3})
+    end
+})
+
+-- --- PESTAÑA AUTO V4 ---
+local V4Tab = Window:CreateTab("Auto V4 🌟", 4483362458)
+V4Tab:CreateToggle({
+   Name = "Auto Awakening (V4)",
+   CurrentValue = false,
+   Callback = function(Value)
+      getgenv().AutoAwakening = Value
+      if getgenv().AutoAwakening then
+         v4Connection = task.spawn(function()
+            while getgenv().AutoAwakening do
+               task.wait(0.5)
+               local tool = lp.Backpack:FindFirstChild("Awakening") or lp.Character:FindFirstChild("Awakening")
+               if tool and tool:FindFirstChild("RemoteFunction") then
+                  tool.RemoteFunction:InvokeServer(true)
+               end
+            end
+         end)
+      else
+         if v4Connection then task.cancel(v4Connection); v4Connection = nil end
+      end
+   end,
+})
+
+-- --- PESTAÑA ANTI BUDDHA ---
+local AntiTab = Window:CreateTab("Anti Buddha 🛡️", 4483362458)
+AntiTab:CreateSection("Protección de Personaje")
+AntiTab:CreateToggle({ Name = "Auto Insta Kill (Anti-Stun)", CurrentValue = true, Callback = function(V) getgenv().AutoInstaKill = V end })
+AntiTab:CreateToggle({ Name = "Anti-Tracker (Sky Mode) ☁️", Callback = function(V) getgenv().SkyTrackerActive = V end })
+
+AntiTab:CreateSection("Emergencia Safe Zone")
+AntiTab:CreateToggle({
+    Name = "Up Loop (Safe Zone) 🚀",
+    CurrentValue = false,
+    Flag = "UpLoopToggle",
+    Callback = function(v)
+        UpLoopEnabled = v
+        local char = Players.LocalPlayer.Character
+        if not char then return end
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if not hrp then return end
+        if not v then
+            local flag = hrp:FindFirstChild("UpLoop")
+            if flag then flag:Destroy() end
+            return
+        end
+        local flag = Instance.new("BoolValue")
+        flag.Name = "UpLoop"
+        flag.Parent = hrp
+        task.spawn(function()
+            while flag.Parent and UpLoopEnabled do
+                local pos = hrp.Position
+                hrp.CFrame = CFrame.new(pos.X, math.random(2000, 9999999), pos.Z)
+                task.wait(0.1)
+            end
+        end)
+    end,
+})
+
+-- --- PESTAÑA INSTA TP ---
+local InstaTPTab = Window:CreateTab("Insta TP AI ⚡", 4483362458)
+local DropTP = InstaTPTab:CreateDropdown({
+    Name = "Objetivo",
+    Options = (function() local n = {} for _, v in pairs(Players:GetPlayers()) do if v ~= lp then table.insert(n, v.Name) end end return n end)(),
+    CurrentOption = "",
+    Callback = function(O) SelectedPlayerTP = O[1] end,
+})
+InstaTPTab:CreateToggle({ Name = "EJECUTAR ASALTO 💀", CurrentValue = false, Callback = function(Value) getgenv().InstaTPActive = Value end })
+
+-- --- PESTAÑA OTROS / FUN ---
+local FunTab = Window:CreateTab("Otros / Fun 🌀", 4483362458)
+FunTab:CreateToggle({ Name = "Spin Bot (Ultra) 🌀", CurrentValue = false, Callback = function(V) getgenv().SpinEnabled = V end })
+FunTab:CreateSlider({ Name = "Velocidad de Giro", Range = {0, 500}, Increment = 10, Suffix = "V", CurrentValue = 100, Callback = function(V) getgenv().SpinSpeed = V end })
+
+FunTab:CreateSection("Optimizadores")
+FunTab:CreateButton({
+    Name = "Optimizar Clima/Agua (Yeo Hub) 🚀",
+    Callback = function()
+        Lighting.FogEnd = 999999
+        for _, obj in pairs(Lighting:GetChildren()) do
+            if obj:IsA("Atmosphere") then obj:Destroy() end
+        end
+        Terrain.WaterWaveSize = 0.05
+        Rayfield:Notify({Title = "Optimizador", Content = "Efectos visuales reducidos ✅", Duration = 2})
+    end
+})
+
+FunTab:CreateSection("Extras")
+FunTab:CreateButton({ Name = "Fly GUI V3 ✈️", Callback = function() loadstring(game:HttpGet("https://raw.githubusercontent.com/XNEOFF/FlyGuiV3/main/FlyGuiV3.txt"))() end })
+
+--// ==========================================
+--// BUCLE PRINCIPAL (RENDERSTEPPED)
+--// ==========================================
+RunService.RenderStepped:Connect(function()
+    pcall(function()
+        local character = lp.Character
+        local hrp = character and character:FindFirstChild("HumanoidRootPart")
+        local hum = character and character:FindFirstChildOfClass("Humanoid")
+        
+        -- SPIN LOGIC
+        if getgenv().SpinEnabled and hrp then
+            if hum then hum.AutoRotate = false; hum.PlatformStand = true end
+            local spin = hrp:FindFirstChild("UltraSpinV2") or Instance.new("BodyAngularVelocity")
+            spin.Name = "UltraSpinV2"; spin.Parent = hrp
+            spin.MaxTorque = Vector3.new(0, math.huge, 0) 
+            spin.AngularVelocity = Vector3.new(0, getgenv().SpinSpeed * 4, 0)
+        else
+            if hrp and hrp:FindFirstChild("UltraSpinV2") then hrp.UltraSpinV2:Destroy() end
+            if hum then hum.AutoRotate = true; hum.PlatformStand = false end
+        end
+
+        -- TP & SKY LOGIC
+        if (getgenv().InstaTPActive or getgenv().SkyTrackerActive) and hrp then
+            if getgenv().InstaTPActive and SelectedPlayerTP then
+                local target = Players:FindFirstChild(SelectedPlayerTP)
+                if target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
+                    hrp.CFrame = target.Character.HumanoidRootPart.CFrame * CFrame.new(0, 1.5, 1)
+                    if getgenv().FastAttackEnabled then DoFastAttack() end
+                end
+            elseif getgenv().SkyTrackerActive then
+                hrp.CFrame = CFrame.new(hrp.Position.X, 9999, hrp.Position.Z)
+            end
+        elseif getgenv().FastAttackEnabled then
+            DoFastAttack()
+        end
+        
+        -- ANTI STUN
+        if getgenv().AutoInstaKill and hum then
+            hum.Sit = false
+            if character:FindFirstChild("Stun") then character.Stun:Destroy() end
+        end
+    end)
+end)
+
+Rayfield:Notify({Title = "Horus Hub 2.0IP", Content = "Fast Attack Tommy Agregado ⚡", Duration = 4})
+
